@@ -1,0 +1,56 @@
+services:
+  postgres:
+    image: postgres:${POSTGRES_TAG}
+    environment:
+      POSTGRES_DB: guess_game
+      POSTGRES_USER: guess_game
+      POSTGRES_PASSWORD: guess_game_local
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "guess_game", "-d", "guess_game"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    image: guess-game-backend:${BACKEND_TAG}
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      additional_contexts:
+        game: https://github.com/fams/guess_game.git#${GAME_REF}
+    scale: 2
+    environment:
+      FLASK_DB_TYPE: postgres
+      FLASK_DB_HOST: postgres
+      FLASK_DB_NAME: guess_game
+      FLASK_DB_USER: guess_game
+      FLASK_DB_PASSWORD: guess_game_local
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:5000/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  nginx:
+    image: guess-game-frontend:${FRONTEND_TAG}
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      additional_contexts:
+        game: https://github.com/fams/guess_game.git#${GAME_REF}
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

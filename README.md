@@ -1,1 +1,79 @@
-# atv1-guess_game
+# Guess Game com Docker Compose
+
+Na raiz deste repositório, execute:
+
+```sh
+docker compose up -d --build --wait
+```
+
+Abra [http://localhost:8080](http://localhost:8080).
+
+## Pré-requisitos
+
+Use o Docker Engine com BuildKit e o plugin Docker Compose, com suporte a `additional_contexts`. A implementação foi testada com Docker Engine 29.9.3 e Docker Compose 5.7.1. Confira a instalação com `docker compose version`. A construção inicial requer acesso ao GitHub, ao registro de imagens base e aos repositórios de dependências Python e Node. A porta local 8080 deve estar livre.
+
+O arquivo `.env` fixa a revisão original por `GAME_REF` e as tags das imagens. O Docker busca o código diretamente no repositório do professor durante o build. O commit da entrega é `2c159435e19104f7453e2e6001373ba891487de1`. [Jogo original](https://github.com/fams/guess_game)
+
+## Como jogar
+
+Abra a opção de criar jogo, informe uma palavra ou frase secreta e guarde o ID gerado. Na opção de adivinhar, informe esse ID e envie uma tentativa.
+
+Use `docker compose ps` para consultar o estado dos containers, `docker compose logs backend` para acompanhar as duas réplicas e `docker compose down` para encerrar o ambiente preservando o volume do banco.
+
+## Teste de integração
+
+Com o ambiente em execução, rode a partir da raiz do repositório:
+
+```sh
+docker compose exec -T backend python - http://nginx < tests/smoke.py
+```
+
+O teste usa o Python do container e acessa o NGINX pela rede do Compose. Ele verifica a página e as rotas do React, o `/api/health` e o fluxo de criar um jogo, errar e acertar uma tentativa. Cada execução grava um jogo de teste no PostgreSQL. Para testar pela porta publicada no host, execute `python3 tests/smoke.py`.
+
+## Arquitetura
+
+- O Compose inicia duas réplicas Flask com a mesma imagem Python 3.12. Ambas se conectam ao serviço `postgres` pela rede interna.
+- O frontend é compilado com Node 18. A imagem final contém o React compilado e o NGINX. O navegador usa o prefixo `/api`, que o NGINX remove antes de encaminhar a chamada ao Flask. O NGINX resolve o nome `backend` pelo DNS interno do Docker e distribui as chamadas em round-robin. A resolução dinâmica acompanha os endereços novos quando as réplicas são recriadas.
+- A única porta publicada é a do NGINX, acessível localmente. O PostgreSQL usa o volume nomeado `postgres_data`. As credenciais definidas no Compose são para o ambiente local da atividade.
+- O Compose espera o PostgreSQL aceitar conexões e o Flask responder em `/health` na subida inicial. A política `unless-stopped` reinicia os containers quando o processo principal sai. O estado de saúde é visível em `docker compose ps`.
+
+## Atualizar os componentes
+
+As imagens têm tags independentes. Para preparar uma nova versão do backend, defina uma nova tag em `.env`, por exemplo `BACKEND_TAG=1.1.0`, e construa a imagem localmente:
+
+```sh
+docker compose build backend
+```
+
+Para incorporar uma revisão do jogo, selecione o SHA completo em `GAME_REF` antes de construir as imagens afetadas. O SHA seleciona o código do build. A tag seleciona a imagem que será executada.
+
+Com a nova imagem disponível, aplique a tag configurada:
+
+```sh
+docker compose up -d --no-build --no-deps --wait backend
+docker compose images backend
+```
+
+As duas réplicas passam a usar a tag escolhida. Crie um jogo e faça uma tentativa para verificar a atualização pelo NGINX.
+
+- **Frontend e NGINX.** Altere `FRONTEND_TAG`, execute `docker compose build nginx` para preparar a imagem e aplique com `docker compose up -d --no-build --no-deps --wait nginx`. Abra o jogo pela mesma URL e repita o fluxo.
+- **PostgreSQL.** Altere `POSTGRES_TAG` para uma versão compatível da mesma série principal, execute `docker compose pull postgres` e aplique com `docker compose up -d --no-build --no-deps --wait postgres`. O volume é reaproveitado. Se necessário, reinicie as conexões do Flask conforme a seção abaixo, depois consulte um jogo criado antes da troca. Mudanças de versão principal exigem um procedimento de migração dos dados.
+
+## Recuperação após reinício do PostgreSQL
+
+O jogo abre uma conexão por processo Flask na inicialização. Após o PostgreSQL reiniciar, a conexão antiga pode ficar inválida mesmo quando a rota `/health` responde. Quando o PostgreSQL estiver saudável em `docker compose ps`, execute `docker compose restart backend` para abrir novas conexões. Verifique a recuperação fazendo uma tentativa com um jogo persistido.
+
+## Alterar a quantidade de réplicas
+
+Com o ambiente em execução, defina o total desejado. Estes exemplos sobem de duas para três réplicas e depois voltam a duas:
+
+```sh
+docker compose up -d --no-build --no-deps --no-recreate --scale backend=3 backend
+docker compose up -d --no-build --no-deps --no-recreate --scale backend=2 backend
+```
+
+Ao aumentar de duas para três réplicas, as duas originais continuam atendendo. Quando o DNS interno do Docker passa a listar o endereço da terceira, o NGINX pode incluí-la no balanceamento na próxima atualização da consulta DNS. Isso pode acontecer antes de ela responder ao `/health`, pois o NGINX descobre os endereços pelo DNS e o estado de saúde fica no Docker.
+
+Se o NGINX escolher a nova réplica e a conexão falhar antes de a chamada ser enviada, ele pode tentar outra réplica. Se nenhuma tentativa funcionar, o navegador recebe um erro. Se a nova réplica já recebeu um `POST` e a comunicação falhar, o NGINX evita reenviá-lo a outra réplica, pois a operação pode já ter sido gravada no banco. Use `docker compose ps backend` para acompanhar quando a nova réplica fica `healthy`.
+
+Ao voltar para duas réplicas, o Compose encerra a excedente. Uma chamada em andamento nela pode ser interrompida, e o NGINX retira seu endereço do grupo na próxima atualização do DNS. O valor `scale` do Compose define o padrão das próximas subidas.

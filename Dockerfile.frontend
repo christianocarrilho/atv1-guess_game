@@ -1,0 +1,17 @@
+FROM node:18-bookworm-slim AS build
+
+WORKDIR /app
+
+COPY --from=game /frontend/package.json /frontend/package-lock.json ./
+# The image compiles the frontend without running Cypress browser tests.
+RUN CYPRESS_INSTALL_BINARY=0 npm ci
+
+COPY --from=game /frontend/ ./
+
+ARG REACT_APP_BACKEND_URL=/api
+RUN npm run build
+
+FROM nginx:1.28.0-alpine
+
+COPY --from=build /app/build/ /usr/share/nginx/html/
+COPY nginx/default.conf /etc/nginx/conf.d/default.conf
