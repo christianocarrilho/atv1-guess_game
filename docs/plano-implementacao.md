@@ -102,7 +102,7 @@ O Compose usará uma referência de imagem configurável por componente. As duas
 ## Conteúdo do README
 
 1. **Pré-requisitos e origem do jogo.** Versão do Docker Compose validada, acesso ao GitHub e commit original usado no build.
-2. **Instalação e execução.** Comandos testados a partir de um clone limpo, incluindo `docker compose up -d --build` e a URL exata para abrir o jogo.
+2. **Instalação e execução.** Comandos testados a partir de um clone limpo, incluindo a cópia de `.env.example` para `.env`, `docker compose up -d --build` e a URL exata para abrir o jogo.
 3. **Uso.** Como criar um jogo, guardar o ID e fazer uma tentativa pela interface.
 4. **Decisões de design e escala.** Serviços, rede, duas réplicas Flask por padrão, descoberta por DNS, round-robin, política de reinício e volume persistente. Mostrar como consultar o estado de saúde e conferir o balanceamento. Os comandos de escala em execução podem aparecer como operação opcional, após validação.
 5. **Atualização dos componentes.** Como gerar uma nova imagem, como trocar a tag de cada componente e como verificar a atualização. Usar a troca de tag do backend como exemplo completo e registrar a condição de compatibilidade do volume na atualização do PostgreSQL.

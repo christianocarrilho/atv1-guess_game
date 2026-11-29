@@ -1,18 +1,19 @@
 # Guess Game com Docker Compose
 
-Na raiz deste repositório, execute:
+Na primeira execução, copie o modelo na raiz do repositório. Se já tiver uma `.env` local, use o arquivo existente.
 
 ```sh
+cp .env.example .env
 docker compose up -d --build --wait
 ```
 
-Abra [http://localhost:8080](http://localhost:8080).
+Abra [http://localhost:8080](http://localhost:8080). O NGINX registra essa URL na inicialização. Como o comando acima usa `-d`, consulte o registro com `docker compose logs nginx` ou use `./scripts/game.sh start` para ver a URL ao final da subida.
 
 ## Pré-requisitos
 
 Use o Docker Engine com BuildKit e o plugin Docker Compose, com suporte a `additional_contexts`. A implementação foi testada com Docker Engine 29.9.3 e Docker Compose 5.7.1. Confira a instalação com `docker compose version`. A construção inicial requer acesso ao GitHub, ao registro de imagens base e aos repositórios de dependências Python e Node. A porta local 8080 deve estar livre.
 
-O arquivo `.env` fixa a revisão original por `GAME_REF` e as tags das imagens. O Docker busca o código diretamente no repositório do professor durante o build. O commit da entrega é `2c159435e19104f7453e2e6001373ba891487de1`. [Jogo original](https://github.com/fams/guess_game)
+O repositório inclui o modelo `.env.example`. A cópia local `.env` fica fora do Git e fixa a revisão original por `GAME_REF` e as tags das imagens. O Docker busca o código diretamente no repositório do professor durante o build. O commit da entrega é `2c159435e19104f7453e2e6001373ba891487de1`. [Jogo original](https://github.com/fams/guess_game)
 
 ## Como jogar
 
@@ -77,3 +78,14 @@ Ao aumentar de duas para três réplicas, as duas originais continuam atendendo.
 Se o NGINX escolher a nova réplica e a conexão falhar antes de a chamada ser enviada, ele pode tentar outra réplica. Se nenhuma tentativa funcionar, o navegador recebe um erro. Se a nova réplica já recebeu um `POST` e a comunicação falhar, o NGINX evita reenviá-lo a outra réplica, pois a operação pode já ter sido gravada no banco. Use `docker compose ps backend` para acompanhar quando a nova réplica fica `healthy`.
 
 Ao voltar para duas réplicas, o Compose encerra a excedente. Uma chamada em andamento nela pode ser interrompida, e o NGINX retira seu endereço do grupo na próxima atualização do DNS. O valor `scale` do Compose define o padrão das próximas subidas.
+
+## Atalhos locais
+
+Com o ambiente em execução, `scale` define o total de réplicas do Flask e aguarda que o Compose as reporte como saudáveis. O atalho aceita um mínimo de duas réplicas para manter o balanceamento entre instâncias.
+
+```sh
+./scripts/game.sh start     # Cria a .env se necessário e sobe o ambiente
+./scripts/game.sh scale 3   # Aumenta o total para três réplicas
+./scripts/game.sh scale 2   # Volta a duas réplicas
+./scripts/game.sh stop      # Para os containers e preserva os dados
+```
