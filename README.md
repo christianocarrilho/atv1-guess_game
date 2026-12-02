@@ -254,3 +254,13 @@ Consulte a porta novamente porque o Docker pode atribuir outra ao recriar o NGIN
 O serviço `nginx` passou de `guess-game-frontend:0.9.0-ensaio-t7701y` para `guess-game-frontend:1.0.0-ensaio-t7701y` e ganhou um novo ID de container. As duas réplicas Flask e o PostgreSQL mantiveram os mesmos IDs. A tentativa com o jogo anterior retornou `Correct`, e o teste de integração passou antes e depois da atualização.
 
 Ao finalizar, execute `docker compose down -v` no diretório temporário para remover os containers e o volume exclusivo deste ensaio.
+
+## Uso de IA e autoria
+
+Este trabalho foi desenvolvido por **Christiano Carrilho** com apoio do assistente de IA **Claude** (Anthropic), usado como ferramenta de desenvolvimento. Por isso, alguns commits aparecem com o Claude como coautor.
+
+**Minhas responsabilidades:** coordenar o trabalho, interpretar o enunciado, definir a arquitetura e as decisões técnicas, revisar e aprovar cada alteração, e validar o resultado final.
+
+**Contribuições do Claude, sob minha orientação:** escrever e ajustar os arquivos de configuração (`docker-compose.yml`, Dockerfiles, configuração do NGINX e health check), redigir a documentação e executar os testes de validação em ambiente limpo.
+
+O código do jogo não foi alterado e vem do repositório original indicado pelo professor.
