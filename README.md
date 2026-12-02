@@ -1,11 +1,12 @@
 # Guess Game com Docker Compose
 
-Na primeira execução, copie o modelo na raiz do repositório. Se já tiver uma `.env` local, use o arquivo existente.
+Na raiz do repositório, execute:
 
 ```sh
-cp .env.example .env
 docker compose up -d --build --wait
 ```
+
+O `docker-compose.yml` já traz as versões padrão. A `.env` é opcional e só é necessária para trocar versões, como descrito em [Atualizar os componentes](#atualizar-os-componentes). Para criá-la, copie o modelo com `cp .env.example .env`.
 
 Abra [http://localhost:8080](http://localhost:8080). O NGINX registra essa URL na inicialização. Como o comando acima usa `-d`, consulte o registro com `docker compose logs nginx` ou use `./scripts/game.sh start` para ver a URL ao final da subida.
 
@@ -13,7 +14,7 @@ Abra [http://localhost:8080](http://localhost:8080). O NGINX registra essa URL n
 
 Use o Docker Engine com BuildKit e o plugin Docker Compose, com suporte a `additional_contexts`. A implementação foi testada com Docker Engine 29.9.3 e Docker Compose 5.7.1. Confira a instalação com `docker compose version`. A construção inicial requer acesso ao GitHub, ao registro de imagens base e aos repositórios de dependências Python e Node. A porta local 8080 deve estar livre.
 
-O repositório inclui o modelo `.env.example`. A cópia local `.env` fica fora do Git e fixa a revisão original por `GAME_REF` e as tags das imagens. O Docker busca o código diretamente no repositório do professor durante o build. O commit da entrega é `2c159435e19104f7453e2e6001373ba891487de1`. [Jogo original](https://github.com/fams/guess_game)
+O `docker-compose.yml` fixa por padrão a revisão original em `GAME_REF` e as tags das imagens. A `.env` local, criada a partir do modelo `.env.example`, fica fora do Git e sobrescreve esses valores. O Docker busca o código diretamente no repositório do professor durante o build. O commit da entrega é `2c159435e19104f7453e2e6001373ba891487de1`. [Jogo original](https://github.com/fams/guess_game)
 
 ## Como jogar
 
@@ -35,12 +36,13 @@ O teste usa o Python do container e acessa o NGINX pela rede do Compose. Ele ver
 
 - O Compose inicia duas réplicas Flask com a mesma imagem Python 3.12. Ambas se conectam ao serviço `postgres` pela rede interna.
 - O frontend é compilado com Node 18. A imagem final contém o React compilado e o NGINX. O navegador usa o prefixo `/api`, que o NGINX remove antes de encaminhar a chamada ao Flask. O NGINX resolve o nome `backend` pelo DNS interno do Docker e distribui as chamadas em round-robin. A resolução dinâmica acompanha os endereços novos quando as réplicas são recriadas.
+- Os serviços compartilham a rede padrão criada pelo Compose para o projeto. Nela, cada container encontra os outros pelo nome do serviço, como `postgres` e `backend`, por meio do DNS interno do Docker. Uma rede única basta para três serviços que precisam se comunicar entre si.
 - A única porta publicada é a do NGINX, acessível localmente. O PostgreSQL usa o volume nomeado `postgres_data`. As credenciais definidas no Compose são para o ambiente local da atividade.
 - O Compose espera o PostgreSQL aceitar conexões e o Flask responder em `/health` na subida inicial. A política `unless-stopped` reinicia os containers quando o processo principal sai. O estado de saúde é visível em `docker compose ps`.
 
 ## Atualizar os componentes
 
-As imagens têm tags independentes. Para preparar uma nova versão do backend, defina uma nova tag em `.env`, por exemplo `BACKEND_TAG=1.1.0`, e construa a imagem localmente:
+As imagens têm tags independentes. Para preparar uma nova versão do backend, crie a `.env` a partir do `.env.example`, se ainda não existir, defina uma nova tag, por exemplo `BACKEND_TAG=1.1.0`, e construa a imagem localmente:
 
 ```sh
 docker compose build backend
