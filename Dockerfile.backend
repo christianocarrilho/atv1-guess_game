@@ -9,6 +9,8 @@ COPY --from=game /run.py ./
 COPY --from=game /guess/ ./guess/
 COPY --from=game /repository/ ./repository/
 
+COPY healthcheck/backend.py /healthcheck.py
+
 ENV FLASK_APP=run.py
 
 CMD ["flask", "run", "--host=0.0.0.0", "--port=5000"]

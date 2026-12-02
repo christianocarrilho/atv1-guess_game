@@ -38,7 +38,8 @@ O teste usa o Python do container e acessa o NGINX pela rede do Compose. Ele ver
 - O frontend é compilado com Node 18. A imagem final contém o React compilado e o NGINX. O navegador usa o prefixo `/api`, que o NGINX remove antes de encaminhar a chamada ao Flask. O NGINX resolve o nome `backend` pelo DNS interno do Docker e distribui as chamadas em round-robin. A resolução dinâmica acompanha os endereços novos quando as réplicas são recriadas.
 - Os serviços compartilham a rede padrão criada pelo Compose para o projeto. Nela, cada container encontra os outros pelo nome do serviço, como `postgres` e `backend`, por meio do DNS interno do Docker. Uma rede única basta para três serviços que precisam se comunicar entre si.
 - A única porta publicada é a do NGINX, acessível localmente. O PostgreSQL usa o volume nomeado `postgres_data`. As credenciais definidas no Compose são para o ambiente local da atividade.
-- O Compose espera o PostgreSQL aceitar conexões e o Flask responder em `/health` na subida inicial. A política `unless-stopped` reinicia os containers quando o processo principal sai. O estado de saúde é visível em `docker compose ps`.
+- O Compose espera o PostgreSQL aceitar conexões e o backend ficar saudável na subida inicial. A política `unless-stopped` reinicia os containers quando o processo principal sai. O estado de saúde é visível em `docker compose ps`.
+- O health check do backend é o script `healthcheck/backend.py`, copiado para a imagem. Ele verifica a rota `/health` do jogo e também se o PostgreSQL reiniciou depois do Flask. A seção [Recuperação após reinício do PostgreSQL](#recuperação-após-reinício-do-postgresql) explica o motivo.
 
 ## Atualizar os componentes
 
@@ -60,11 +61,24 @@ docker compose images backend
 As duas réplicas passam a usar a tag escolhida. Crie um jogo e faça uma tentativa para verificar a atualização pelo NGINX.
 
 - **Frontend e NGINX.** Altere `FRONTEND_TAG`, execute `docker compose build nginx` para preparar a imagem e aplique com `docker compose up -d --no-build --no-deps --wait nginx`. Abra o jogo pela mesma URL e repita o fluxo.
-- **PostgreSQL.** Altere `POSTGRES_TAG` para uma versão compatível da mesma série principal, execute `docker compose pull postgres` e aplique com `docker compose up -d --no-build --no-deps --wait postgres`. O volume é reaproveitado. Se necessário, reinicie as conexões do Flask conforme a seção abaixo, depois consulte um jogo criado antes da troca. Mudanças de versão principal exigem um procedimento de migração dos dados.
+- **PostgreSQL.** Altere `POSTGRES_TAG` para uma versão compatível da mesma série principal, execute `docker compose pull postgres` e aplique com `docker compose up -d --no-build --no-deps --wait postgres`. O volume é reaproveitado. As réplicas Flask se reiniciam sozinhas para abrir novas conexões, conforme a seção abaixo. Depois consulte um jogo criado antes da troca. Mudanças de versão principal exigem um procedimento de migração dos dados.
 
 ## Recuperação após reinício do PostgreSQL
 
-O jogo abre uma conexão por processo Flask na inicialização. Após o PostgreSQL reiniciar, a conexão antiga pode ficar inválida mesmo quando a rota `/health` responde. Quando o PostgreSQL estiver saudável em `docker compose ps`, execute `docker compose restart backend` para abrir novas conexões. Verifique a recuperação fazendo uma tentativa com um jogo persistido.
+O jogo abre uma única conexão com o PostgreSQL quando o processo Flask inicia e não reconecta. Se o PostgreSQL reiniciar, essa conexão fica inválida e as rotas do jogo respondem 500, embora `/health` continue respondendo 200. Corrigir isso no Flask exigiria alterar o código do jogo, o que a atividade não permite.
+
+A recuperação fica na infraestrutura. A cada 5 segundos, o health check do backend compara o horário de início do servidor PostgreSQL, obtido com `pg_postmaster_start_time()`, com o horário de início do processo Flask. Se o banco iniciou depois do Flask, o script encerra o Flask. O container termina, e a política `unless-stopped` o inicia de novo com uma conexão nova. Enquanto o banco está fora do ar, o script só marca o backend como não saudável e não encerra nada.
+
+No teste, o processo do PostgreSQL foi encerrado e o Docker reiniciou o container. As duas réplicas Flask se reiniciaram sozinhas, e o jogo voltou a responder em cerca de 3 segundos, sem nenhum comando manual. Para reproduzir:
+
+```sh
+docker compose exec -u postgres postgres pg_ctl stop -m fast -D /var/lib/postgresql/data
+docker compose ps
+```
+
+Depois de alguns segundos, `docker compose ps` mostra o PostgreSQL e as duas réplicas como `healthy`, e uma tentativa com um jogo criado antes da falha funciona.
+
+Na primeira subida com o banco vazio, as duas réplicas executam ao mesmo tempo o `CREATE TABLE IF NOT EXISTS` do jogo. Uma delas pode falhar com `duplicate key value violates unique constraint`, e a política de reinício a inicia de novo em seguida. Esse reinício é esperado.
 
 ## Alterar a quantidade de réplicas
 
