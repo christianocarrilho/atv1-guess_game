@@ -1,5 +1,9 @@
 # Guess Game com Docker Compose
 
+**Autor:** Christiano Henrique Carrilho Lopes da Silva\
+Código de pessoa: 1691353\
+Matrícula: 262987
+
 Este repositório executa o [jogo de adivinhação do professor](https://github.com/fams/guess_game) com Docker Compose. São três serviços: PostgreSQL, duas réplicas do backend Flask e um NGINX que serve o frontend React e balanceia as chamadas entre as réplicas. O código do jogo não foi alterado nem copiado para cá. Ele é obtido do repositório original durante o build.
 
 **URL do jogo após a subida: [http://localhost:8080](http://localhost:8080)**
@@ -257,7 +261,7 @@ Ao finalizar, execute `docker compose down -v` no diretório temporário para re
 
 ## Uso de IA e autoria
 
-Este trabalho foi desenvolvido por **Christiano Carrilho** com apoio do assistente de IA **Claude** (Anthropic), usado como ferramenta de desenvolvimento. Por isso, alguns commits aparecem com o Claude como coautor.
+Este trabalho foi desenvolvido por **Christiano Henrique Carrilho Lopes da Silva** com apoio do assistente de IA **Claude** (Anthropic), usado como ferramenta de desenvolvimento. Por isso, alguns commits aparecem com o Claude como coautor.
 
 **Minhas responsabilidades:** coordenar o trabalho, interpretar o enunciado, definir a arquitetura e as decisões técnicas, revisar e aprovar cada alteração, e validar o resultado final.
 
