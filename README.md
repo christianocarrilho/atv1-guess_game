@@ -1,26 +1,57 @@
 # Guess Game com Docker Compose
 
-Na raiz do repositório, execute:
+Este repositório executa o [jogo de adivinhação do professor](https://github.com/fams/guess_game) com Docker Compose. São três serviços: PostgreSQL, duas réplicas do backend Flask e um NGINX que serve o frontend React e balanceia as chamadas entre as réplicas. O código do jogo não foi alterado nem copiado para cá. Ele é obtido do repositório original durante o build.
 
-```sh
-docker compose up -d --build --wait
-```
-
-O `docker-compose.yml` já traz as versões padrão. A `.env` é opcional e só é necessária para trocar versões, como descrito em [Atualizar os componentes](#atualizar-os-componentes). Para criá-la, copie o modelo com `cp .env.example .env`.
-
-Abra [http://localhost:8080](http://localhost:8080). O NGINX registra essa URL na inicialização. Como o comando acima usa `-d`, consulte o registro com `docker compose logs nginx` ou use `./scripts/game.sh start` para ver a URL ao final da subida.
+**URL do jogo após a subida: [http://localhost:8080](http://localhost:8080)**
 
 ## Pré-requisitos
 
-Use o Docker Engine com BuildKit e o plugin Docker Compose, com suporte a `additional_contexts`. A implementação foi testada com Docker Engine 29.9.3 e Docker Compose 5.7.1. Confira a instalação com `docker compose version`. A construção inicial requer acesso ao GitHub, ao registro de imagens base e aos repositórios de dependências Python e Node. A porta local 8080 deve estar livre.
+- Docker Engine com BuildKit e o plugin Docker Compose v2. O comando é `docker compose`, com espaço. O antigo `docker-compose` v1 não suporta `additional_contexts`, usado no build. Confira a instalação com `docker compose version`.
+- Versões testadas: Docker Engine 29.9.3 e Docker Compose 5.7.1.
+- Acesso à internet durante o build, para buscar o código do jogo no GitHub, as imagens base e as dependências Python e Node.
+- A porta 8080 do host livre.
 
-O `docker-compose.yml` fixa por padrão a revisão original em `GAME_REF` e as tags das imagens. A `.env` local, criada a partir do modelo `.env.example`, fica fora do Git e sobrescreve esses valores. O Docker busca o código diretamente no repositório do professor durante o build. O commit da entrega é `2c159435e19104f7453e2e6001373ba891487de1`. [Jogo original](https://github.com/fams/guess_game)
+## Instalação e execução
+
+```sh
+git clone https://github.com/christianocarrilho/atv1-guess_game.git
+cd atv1-guess_game
+docker compose up -d --build --wait
+```
+
+A primeira subida leva cerca de 1 minuto, por causa do build das imagens. O `--wait` só devolve o terminal quando o PostgreSQL e as duas réplicas estão saudáveis. Depois, abra [http://localhost:8080](http://localhost:8080).
+
+Não é preciso criar nenhum arquivo antes. O `docker-compose.yml` já traz as versões padrão. A `.env` é opcional e só serve para trocar versões, como descrito em [Atualizar os componentes](#atualizar-os-componentes). O modelo é o `.env.example`.
+
+Comandos do dia a dia:
+
+| Ação | Comando |
+| --- | --- |
+| Ver o estado dos containers e dos health checks | `docker compose ps` |
+| Ver as chamadas chegando às duas réplicas | `docker compose logs backend` |
+| Ver a URL registrada pelo NGINX | `docker compose logs nginx` |
+| Parar o ambiente mantendo os dados | `docker compose down` |
+| Parar e apagar também o volume do banco | `docker compose down -v` |
+
+O script `./scripts/game.sh start` faz a subida e mostra a URL ao final. Ele está descrito em [Atalhos locais](#atalhos-locais).
 
 ## Como jogar
 
-Abra a opção de criar jogo, informe uma palavra ou frase secreta e guarde o ID gerado. Na opção de adivinhar, informe esse ID e envie uma tentativa.
+1. Em [http://localhost:8080](http://localhost:8080), abra **Maker**, informe uma palavra ou frase secreta e envie. Guarde o ID do jogo exibido.
+2. Abra **Breaker**, informe o ID e envie uma tentativa. O jogo responde quantas letras estão na posição certa, ou `Correct` quando você acerta.
 
-Use `docker compose ps` para consultar o estado dos containers, `docker compose logs backend` para acompanhar as duas réplicas e `docker compose down` para encerrar o ambiente preservando o volume do banco.
+## Arquivos da entrega
+
+| Arquivo | Função |
+| --- | --- |
+| `docker-compose.yml` | Define os três serviços, a rede, o volume, as políticas de reinício, os health checks e as versões das imagens |
+| `Dockerfile.backend` | Imagem do Flask com Python 3.12 |
+| `Dockerfile.frontend` | Build do React com Node 18 e imagem final do NGINX |
+| `nginx/default.conf` | Proxy reverso e balanceamento de carga entre as réplicas do backend |
+| `healthcheck/backend.py` | Health check do backend, explicado em [Resiliência e recuperação de falhas](#resiliência-e-recuperação-de-falhas) |
+| `.env.example` | Modelo para trocar as versões |
+| `tests/smoke.py` | Teste de integração pelo NGINX |
+| `scripts/game.sh` | Atalhos opcionais de subida, parada e escala |
 
 ## Teste de integração
 
@@ -32,7 +63,13 @@ docker compose exec -T backend python - http://nginx < tests/smoke.py
 
 O teste usa o Python do container e acessa o NGINX pela rede do Compose. Ele verifica a página e as rotas do React, o `/api/health` e o fluxo de criar um jogo, errar e acertar uma tentativa. Cada execução grava um jogo de teste no PostgreSQL. Para testar pela porta publicada no host, execute `python3 tests/smoke.py`.
 
-## Arquitetura
+## Arquitetura e decisões de design
+
+| Serviço | Imagem | Réplicas | Porta no host | Função |
+| --- | --- | --- | --- | --- |
+| `postgres` | `postgres:17.6`, oficial | 1 | nenhuma | Banco de dados do jogo, com os dados no volume `postgres_data` |
+| `backend` | `guess-game-backend`, construída de `Dockerfile.backend` | 2 | nenhuma | API Flask do jogo |
+| `nginx` | `guess-game-frontend`, construída de `Dockerfile.frontend` | 1 | `127.0.0.1:8080` | Serve o React e encaminha `/api` às réplicas do backend |
 
 - O Compose inicia duas réplicas Flask com a mesma imagem Python 3.12. Ambas se conectam ao serviço `postgres` pela rede interna.
 - O frontend é compilado com Node 18. A imagem final contém o React compilado e o NGINX. O navegador usa o prefixo `/api`, que o NGINX remove antes de encaminhar a chamada ao Flask. O NGINX resolve o nome `backend` pelo DNS interno do Docker e distribui as chamadas em round-robin. A resolução dinâmica acompanha os endereços novos quando as réplicas são recriadas.
@@ -170,7 +207,7 @@ A partir da raiz do repositório, abra um shell separado para o ensaio e use uma
 ```sh
 ensaio=$(mktemp -d)
 cp .env.example docker-compose.yml Dockerfile.backend Dockerfile.frontend "$ensaio/"
-cp -R nginx tests "$ensaio/"
+cp -R nginx healthcheck tests "$ensaio/"
 cd "$ensaio"
 
 export COMPOSE_PROJECT_NAME=guess-game-ensaio
